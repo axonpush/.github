@@ -1,66 +1,90 @@
+<a href="https://axonpush.xyz"><img src="https://axonpush.xyz/brand/axonpush-og.png" alt="axonpush: know whether your AI agents finished the job" width="100%"></a>
+
 # axonpush
 
-See your app, your AI calls, and your errors in one trace.
+**Know whether your AI agents finished the job.**
 
-axonpush brings your OpenTelemetry and Sentry data together with your model and
-tool calls, so a production failure and the AI call behind it sit on the same
-run. Add inline controls at the gateway when you want to block, redact, or cap.
+An agent says it booked the appointment, moved the candidate or sent the
+message. axonpush checks that claim against the system that holds the result,
+such as the calendar, the ATS or the CRM, and tells you which requests really
+happened, which didn't, and which nobody can confirm yet.
 
-## Get your traffic in
+## How it works
 
-Three ingest paths. Use any one, or all three on the same trace.
+1. **Write a contract.** Describe what each request must produce and by when,
+   in YAML, Zod or Effect Schema. It lives in your repository and is reviewed
+   like any other code.
+2. **Connect the source of truth.** Your own worker reads the real record back
+   with your own credentials and publishes what it found. axonpush never holds
+   provider credentials or makes changes for you.
+3. **Read every case.** Each request ends with one of five results:
 
-- **Gateway.** Point your OpenAI or Anthropic client's base URL at the axonpush
-  gateway and add your key. Every model and tool call is captured, and can be
-  governed inline. No SDK, no code changes beyond the base URL.
-- **OpenTelemetry.** Send OTLP from your existing exporter (`/v1/traces`,
-  `/v1/logs`). Your app, database, and queue spans land next to the model calls.
-- **Sentry.** Point a Sentry SDK at an axonpush DSN. Exceptions group into
-  issues, with user feedback, on the same trace as the calls that caused them.
+| Result | What it means |
+| --- | --- |
+| Confirmed | The record matches what was promised, on time |
+| Not completed | The deadline passed and the record is missing or wrong |
+| Could not be confirmed | The source could not be checked, so nobody can say |
+| Pending | There is still time left |
+| No result | Nothing has been evaluated yet |
 
-```python
-# Gateway: one base-URL change
-from openai import OpenAI
+Missing evidence is never counted as success.
 
-client = OpenAI(
-    base_url="https://api.axonpush.xyz/gw/openai/v1",
-    default_headers={"x-axonpush-api-key": "ak_..."},
-)
+```yaml
+requirements:
+  booking_record:
+    trigger: { event: booking.accepted }
+    within: 2m
+    source: booking_adapter
+    evidence:
+      event: booking.record_observed
+      match:
+        person_ref: trigger.person_ref
+        starts_at: trigger.starts_at
 ```
 
-## What you get
+## When something needs a person
 
-- **Traces.** Model calls, tool calls, and agent handoffs in one run, with a
-  plain-language summary of what happened and where it broke.
-- **Issues.** Errors grouped by fingerprint, with triage, on the same trace.
-- **Analytics.** Slice usage by model, provider, or your own dimensions (tenant,
-  plan, workflow), then drag the latency heatmap to explain a slow cohort.
-- **Controls.** Moderation rules, request-governance and spend policies, enforced
-  inline before a call reaches the provider.
-- **Proof.** An immutable, exportable decision trail of every allow, redact,
-  block, and flag.
+Risky changes, mismatches and records that can't be read go to one inbox.
+A person approves, edits or rejects the change, your worker carries it out,
+and the case is only verified once the record is read back and matches.
+
+## When a case is missed, find out why
+
+The evidence for investigating sits next to the case:
+
+- **Live logs:** stream in over OpenTelemetry (`/v1/logs`) as they happen.
+- **Traces:** come in over OpenTelemetry (`/v1/traces`).
+- **Errors:** come from any Sentry SDK pointed at an axonpush DSN.
+- **SQL:** query logs, spans and events with plain, read-only SQL, from the
+  dashboard or from your coding agent.
+
+## Set it up with your coding agent
+
+axonpush has an MCP server, so Claude Code, Codex or Cursor can describe your
+workflow, draft the contract, test it against fixtures and explain the change
+before a person activates it.
+
+```sh
+claude mcp add axonpush https://api.axonpush.xyz/mcp --transport http --scope user
+```
+
+The [`skills`](https://github.com/axonpush/skills) repository adds
+integration guides for common frameworks, including the Vercel AI SDK,
+LangChain, LangGraph, Mastra, the OpenAI Agents SDK and Semantic Kernel.
 
 ## SDKs
 
-| Package | Registry | Install |
-|---|---|---|
-| [`@axonpush/sdk`](https://www.npmjs.com/package/@axonpush/sdk) | npm | `npm install @axonpush/sdk` |
-| [`axonpush`](https://pypi.org/project/axonpush/) | PyPI | `pip install axonpush` |
-| `AxonPush` | NuGet | `dotnet add package AxonPush` |
+| Package | Install |
+| --- | --- |
+| [`@axonpush/sdk`](https://www.npmjs.com/package/@axonpush/sdk) | `npm install @axonpush/sdk` |
+| [`axonpush`](https://pypi.org/project/axonpush/) | `pip install axonpush` |
+| [`AxonPush`](https://www.nuget.org/packages/AxonPush) | `dotnet add package AxonPush` |
 
-All three live in [`sdks`](https://github.com/axonpush/sdks) and generate from
-one OpenAPI contract, with cross-language parity checked in CI.
-
-## Instrument an existing project
-
-Add the axonpush [`skills`](https://github.com/axonpush/skills) to your coding
-agent. The agent reads your project, wires the gateway, OpenTelemetry, and Sentry
-so everything correlates on one trace, sets the environment safely, then
-publishes a test event and reads it back, so you find out immediately if the path
-is wrong. Works in Claude Code, Cursor, Codex, and around fifty other agents.
+All three live in [`sdks`](https://github.com/axonpush/sdks), are MIT licensed
+and generate from one API contract. The Python and npm packages include the
+`axonpush workflow` CLI for validating contracts, generating typed code and
+testing fixtures offline.
 
 ## Links
 
-- [axonpush.xyz](https://axonpush.xyz)
-- [Dashboard](https://app.axonpush.xyz)
-- [Documentation](https://docs.axonpush.xyz)
+[Website](https://axonpush.xyz) · [Documentation](https://docs.axonpush.xyz) · [Booking quickstart](https://docs.axonpush.xyz/workflows-quickstart) · [Use cases](https://axonpush.xyz/use-cases) · [Create an account](https://app.axonpush.xyz/sign-up)
