@@ -4,10 +4,25 @@
 
 **Know whether your AI agents finished the job.**
 
-An agent says it booked the appointment, moved the candidate or sent the
-message. axonpush checks that claim against the system that holds the result,
-such as the calendar, the ATS or the CRM, and tells you which requests really
-happened, which didn't, and which nobody can confirm yet.
+Your support agent tells a customer their £120 refund is on its way. Did
+Stripe actually send it, once, for the right amount? axonpush checks every
+claim an agent makes against the system that holds the result, and tells you
+which requests really happened, which didn't, and which nobody can confirm yet.
+
+## Where it matters
+
+Agents now move money, care and careers. The same check works wherever an
+agent's "done" has consequences:
+
+- **Refunds:** the promised refund appears in Stripe, once, for the right amount.
+- **Cancellations:** "you're cancelled" means billing stopped.
+- **Prior authorisation:** the request reached the payer before its deadline.
+- **Invoice payments:** each supplier invoice was paid exactly once.
+- **Identity checks:** a customer marked verified has a passed check on file.
+- **Hiring:** every stage from first call to paid placement is recorded.
+- **Deploys:** "the fix is deployed" means deployed, and the errors stopped.
+
+See all of them at [axonpush.xyz/use-cases](https://axonpush.xyz/use-cases).
 
 ## How it works
 
@@ -31,22 +46,29 @@ Missing evidence is never counted as success.
 
 ```yaml
 requirements:
-  booking_record:
-    trigger: { event: booking.accepted }
-    within: 2m
-    source: booking_adapter
+  refund_in_stripe:
+    trigger: { event: refund.promised }
     evidence:
-      event: booking.record_observed
+      event: refund.recorded
       match:
-        person_ref: trigger.person_ref
-        starts_at: trigger.starts_at
+        charge_id: trigger.charge_id
+        amount: trigger.amount
+        currency: trigger.currency
+    source: stripe
+    within: 10m
+    max_matches: 1
+    evidence_key: refund_id
 ```
+
+The refund must appear in Stripe within ten minutes, for the same charge,
+amount and currency. A second refund for the same request is flagged.
 
 ## When something needs a person
 
 Risky changes, mismatches and records that can't be read go to one inbox.
-A person approves, edits or rejects the change, your worker carries it out,
-and the case is only verified once the record is read back and matches.
+An agent that offers £180 on a £120 order waits for a person. They approve,
+edit or reject it, your worker issues the refund with your own key, and the
+case is only verified once the refund is read back from Stripe and matches.
 
 ## When a case is missed, find out why
 
@@ -87,4 +109,4 @@ testing fixtures offline.
 
 ## Links
 
-[Website](https://axonpush.xyz) · [Documentation](https://docs.axonpush.xyz) · [Booking quickstart](https://docs.axonpush.xyz/workflows-quickstart) · [Use cases](https://axonpush.xyz/use-cases) · [Create an account](https://app.axonpush.xyz/sign-up)
+[Website](https://axonpush.xyz) · [Documentation](https://docs.axonpush.xyz) · [Workflow quickstart](https://docs.axonpush.xyz/workflows-quickstart) · [Use cases](https://axonpush.xyz/use-cases) · [Create an account](https://app.axonpush.xyz/sign-up)
